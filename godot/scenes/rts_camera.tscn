@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/camera/RTSCamera3D.gd" id="1"]
+
+[node name="RTSCamera" type="Camera3D"]
+far = 8000.0
+script = ExtResource("1")

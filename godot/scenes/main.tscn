@@ -1,0 +1,52 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/core/Main.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/terrain.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://scenes/rts_camera.tscn" id="3"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="4"]
+[ext_resource type="Script" path="res://scripts/road/RoadNetworkManager.gd" id="5"]
+[ext_resource type="Script" path="res://scripts/buildings/BuildingManager.gd" id="6"]
+[ext_resource type="Script" path="res://scripts/core/ToolManager.gd" id="7"]
+
+[sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
+sky_horizon_color = Color(0.72, 0.8, 0.88, 1)
+ground_horizon_color = Color(0.72, 0.8, 0.88, 1)
+
+[sub_resource type="Sky" id="sky"]
+sky_material = SubResource("sky_mat")
+
+[sub_resource type="Environment" id="env"]
+background_mode = 2
+sky = SubResource("sky")
+tonemap_mode = 2
+ssao_enabled = true
+fog_enabled = true
+fog_light_color = Color(0.72, 0.8, 0.88, 1)
+fog_density = 0.0002
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 0, 0)
+shadow_enabled = true
+directional_shadow_mode = 1
+directional_shadow_max_distance = 800.0
+
+[node name="Terrain" parent="." instance=ExtResource("2")]
+
+[node name="Roads" type="Node3D" parent="."]
+script = ExtResource("5")
+
+[node name="Buildings" type="Node3D" parent="."]
+script = ExtResource("6")
+
+[node name="RTSCamera" parent="." instance=ExtResource("3")]
+
+[node name="Tools" type="Node3D" parent="."]
+script = ExtResource("7")
+
+[node name="HUD" parent="." instance=ExtResource("4")]

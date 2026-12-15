@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RealTerra Sandbox</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/",
+      "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/",
+      "3d-tiles-renderer": "https://cdn.jsdelivr.net/npm/3d-tiles-renderer@0.4.5/src/index.js",
+      "3d-tiles-renderer/plugins": "https://cdn.jsdelivr.net/npm/3d-tiles-renderer@0.4.5/src/plugins/index.js",
+      "fflate": "https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <div id="labels"></div>
+  <div id="planPreview" class="preview-card" hidden></div>
+
+  <section id="picker">
+    <div id="map"></div>
+    <div id="pickerPanel" class="panel">
+      <div class="picker-head">
+        <h1>RealTerra <span data-i18n="pick.sandbox">sandbox</span></h1>
+        <button id="pickLangBtn" class="lang-btn" type="button">BM</button>
+      </div>
+      <p class="muted" data-i18n="pick.lead">Pick any place on Earth. It gets rebuilt in 3D from real elevation and OpenStreetMap data, then it is yours to reshape.</p>
+      <form id="searchForm">
+        <input id="searchInput" type="search" data-i18n-ph="pick.searchPh" placeholder="Search a place…" autocomplete="off">
+        <button type="submit" data-i18n="pick.search">Search</button>
+      </form>
+      <ul id="results"></ul>
+      <div class="label" data-i18n="pick.quick">Quick picks</div>
+      <div id="presets" class="chips"></div>
+      <div class="label" data-i18n="pick.size">Area size</div>
+      <div id="sizes" class="seg">
+        <button data-size="1000">1 km</button>
+        <button data-size="2000">2 km</button>
+        <button data-size="4000">4 km</button>
+      </div>
+      <div id="selInfo" class="muted small"></div>
+      <button id="generateBtn" class="primary" data-i18n="pick.build">Build this place</button>
+      <p class="muted small" data-i18n="pick.note">Click the map to move the square. A 4 km square in a dense city can take up to a minute to download.</p>
+    </div>
+  </section>
+
+  <section id="loading" hidden>
+    <div class="panel">
+      <h2 id="loadTitle">Building…</h2>
+      <ul id="steps">
+        <li data-step="elev"><span class="dot"></span><span data-i18n="load.elev">Elevation tiles</span><em></em></li>
+        <li data-step="osm"><span class="dot"></span><span data-i18n="load.osm">OpenStreetMap features</span><em></em></li>
+        <li data-step="transit"><span class="dot"></span><span data-i18n="load.transit">Public transport timetables</span><em></em></li>
+        <li data-step="world"><span class="dot"></span><span data-i18n="load.world">3D world</span><em></em></li>
+      </ul>
+    </div>
+  </section>
+
+  <div id="cmpView" hidden>
+    <div class="cmp-shots"></div>
+    <div id="cmpLine" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" data-i18n-aria="cmp.slider" aria-label="Divider"><span>⇔</span></div>
+    <span id="cmpBefore" class="cmp-tag cmp-left"></span>
+    <span id="cmpAfter" class="cmp-tag cmp-right"></span>
+    <p class="cmp-hint" data-i18n="cmp.hint">Drag to compare · Esc to close</p>
+    <button id="cmpClose" type="button" data-i18n-title="cmp.close" title="Close" aria-label="Close">×</button>
+  </div>
+  <div id="gameYear" class="panel" hidden></div>
+  <div id="walkBar" class="panel" hidden>
+    <span class="small" data-i18n="walk.hint">Drag to look · W A S D to walk · Esc to leave</span>
+    <button type="button" data-walk="l" aria-label="Left">◀</button>
+    <button type="button" data-walk="f" aria-label="Forward">▲</button>
+    <button type="button" data-walk="b" aria-label="Back">▼</button>
+    <button type="button" data-walk="r" aria-label="Right">▶</button>
+    <button id="walkExit" type="button" data-i18n="walk.exit">Leave</button>
+  </div>
+  <section id="hud" hidden>
+    <header id="topbar" class="panel">
+      <div>
+        <strong id="placeName"></strong>
+        <div id="placeCoords" class="muted small"></div>
+      </div>
+      <span id="researchBadge" class="research-badge" hidden></span>
+      <div class="history-btns">
+        <button id="undoBtn" data-i18n-title="ui.undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button>
+        <button id="redoBtn" data-i18n-title="ui.redo" title="Redo (Ctrl+Y)" aria-label="Redo" disabled>↷</button>
+      </div>
+      <button id="langBtn" class="lang-btn" type="button">BM</button>
+      <button id="walkBtn" class="icon-btn" type="button" data-i18n-title="ui.walk" title="Walk at street level" aria-label="Walk at street level">🚶</button>
+      <button id="compareBtn" class="icon-btn" type="button" data-i18n-title="ui.compare" title="Before and after" aria-label="Before and after">◧</button>
+      <button id="photoBtn" class="icon-btn" type="button" data-i18n-title="ui.photo" title="Save a picture of this view" aria-label="Save a picture of this view">📷</button>
+      <button id="helpBtn" type="button" data-i18n-title="ui.help" title="Guided tour" aria-label="Guided tour">?</button>
+      <button id="newPlaceBtn" data-i18n="ui.newPlace">New place</button>
+      <button id="panelBtn" data-i18n-title="ui.panels" aria-label="Show panels" aria-expanded="false" title="World, dashboard and missions">☰</button>
+    </header>
+
+    <nav id="tools" class="panel"></nav>
+
+    <div id="toolOpts" class="panel">
+      <div id="brushOpts">
+        <label><span data-i18n="opt.brush">Brush size</span> <output id="radiusOut"></output>
+          <input id="radius" type="range" min="5" max="400" value="60">
+        </label>
+        <label id="strengthRow"><span data-i18n="opt.strength">Strength</span> <output id="strengthOut"></output>
+          <input id="strength" type="range" min="1" max="20" value="5">
+        </label>
+      </div>
+      <div id="buildOpts" hidden>
+        <div id="buildMode" class="seg mode-seg">
+          <button type="button" data-mode="place" class="on" data-i18n="mode.place">Place</button>
+          <button type="button" data-mode="row" data-i18n="mode.row">Row</button>
+          <button type="button" data-mode="select" data-i18n="mode.select">Select</button>
+        </div>
+        <div class="label" data-i18n="opt.buildType">Building type</div>
+        <div id="buildTypes" class="chips"></div>
+        <div class="rot-row">
+          <button id="rotateBackBtn" type="button" data-i18n="opt.rotateBack">⟲ 15°</button>
+          <button id="rotateBtn" type="button" data-i18n="opt.rotate">Rotate 15°</button>
+        </div>
+        <div id="selectOpts" hidden>
+          <p id="selectInfo" class="muted small"></p>
+          <div class="rot-row">
+            <button id="dupBtn" type="button" data-i18n="sel.dup">Duplicate</button>
+            <button id="delBtn" type="button" data-i18n="sel.del">Delete</button>
+          </div>
+        </div>
+        <label class="opt-check"><input type="checkbox" id="snapToggle" checked> <span data-i18n="opt.snap">Snap to roads</span></label>
+      </div>
+      <div id="planOpts" hidden>
+        <div class="label" data-i18n="opt.brick">Brick</div>
+        <div id="planMode" class="seg mode-seg">
+          <button type="button" data-mode="paint" class="on" data-i18n="mode.paint">Paint</button>
+          <button type="button" data-mode="rect" data-i18n="mode.rect">Rectangle</button>
+          <button type="button" data-mode="pick" data-i18n="mode.pick">Pick up</button>
+        </div>
+        <div id="planTypes" class="bricks"></div>
+        <label id="floorsRow"><span data-i18n="opt.floors">Floors</span> <output id="floorsOut"></output>
+          <input id="floors" type="range" min="1" max="60" value="4">
+        </label>
+      </div>
+      <div id="plantOpts" hidden>
+        <div id="plantModeRow">
+          <div id="plantMode" class="seg mode-seg">
+            <button type="button" data-mode="brush" class="on" data-i18n="mode.brush">Brush</button>
+            <button type="button" data-mode="line" data-i18n="mode.line">Line</button>
+            <button type="button" data-mode="road" data-i18n="mode.road">Along road</button>
+            <button type="button" data-mode="erase" data-i18n="mode.erase">Erase</button>
+          </div>
+          <label id="spacingRow" hidden><span data-i18n="opt.spacing">Spacing</span> <output id="spacingOut"></output>
+            <input id="spacing" type="range" min="4" max="25" value="10">
+          </label>
+        </div>
+        <div class="label" data-i18n="opt.species">Plant</div>
+        <div id="speciesList" class="species"></div>
+        <p id="speciesInfo" class="muted small"></p>
+      </div>
+      <div id="yardOpts" hidden>
+        <div class="label" data-i18n="opt.ground">Ground</div>
+        <div id="yardMode" class="seg mode-seg">
+          <button type="button" data-mode="paint" class="on" data-i18n="mode.paint">Paint</button>
+          <button type="button" data-mode="rect" data-i18n="mode.rect">Rectangle</button>
+          <button type="button" data-mode="fill" data-i18n="mode.fill">Fill</button>
+        </div>
+        <div id="coverList" class="bricks"></div>
+        <div class="label" data-i18n="yard.layouts">Layouts</div>
+        <div id="yardLayouts" class="chips"></div>
+        <button id="copyYardBtn" class="wide" type="button"></button>
+        <p id="coverInfo" class="muted small"></p>
+        <button id="leaveYard" class="wide" type="button" data-i18n="yard.leave">Leave yard</button>
+      </div>
+      <div id="toolHint" class="muted small"></div>
+    </div>
+
+    <aside id="side" class="panel">
+      <div id="tabs" class="tabs">
+        <button data-tab="world" class="on" data-i18n="tab.world">World</button>
+        <button data-tab="plan" data-i18n="tab.plan">Dashboard</button>
+        <button data-tab="missions" class="scored" data-i18n="tab.missions">Missions</button>
+        <button data-tab="workshop" data-i18n="tab.workshop">Workshop</button>
+      </div>
+      <div id="tabWorld">
+      <label><span data-i18n="w.exag">Height exaggeration</span> <output id="exagOut"></output>
+        <input id="exag" type="range" min="0.5" max="4" step="0.1" value="1">
+      </label>
+      <label><span data-i18n="w.water">Water level</span> <output id="waterOut"></output>
+        <input id="water" type="range" step="0.5">
+      </label>
+      <label><span data-i18n="w.time">Time of day</span> <output id="timeOut"></output>
+        <input id="time" type="range" min="5" max="20" step="0.05" value="10">
+      </label>
+      <label data-i18n-title="w.growthTip" title=""><span data-i18n="w.growth">New planting age</span> <output id="growthOut"></output>
+        <input id="growth" type="range" min="0" max="3" step="1" value="3">
+      </label>
+      <div class="row">
+        <span data-i18n="w.ground">Ground</span>
+        <div id="groundSeg" class="seg">
+          <button data-mode="map" data-i18n="w.map">Map</button>
+          <button data-mode="satellite" data-i18n="w.satellite" disabled>Satellite</button>
+        </div>
+      </div>
+      <div class="row">
+        <span data-i18n="w.quality">Quality</span>
+        <div id="qualitySeg" class="seg">
+          <button data-quality="auto" data-i18n="q.auto">Auto</button>
+          <button data-quality="high" data-i18n="q.highShort">High</button>
+          <button data-quality="medium" data-i18n="q.mediumShort">Med</button>
+          <button data-quality="low" data-i18n="q.lowShort">Low</button>
+        </div>
+      </div>
+      <div class="checks">
+        <label><input type="checkbox" id="shadows" checked> <span data-i18n="w.shadows">Shadows</span></label>
+        <label><input type="checkbox" id="ao" checked> <span data-i18n="w.ao">Ambient occl.</span></label>
+        <label><input type="checkbox" data-layer="buildings" checked> <span data-i18n="w.buildings">Buildings</span></label>
+        <label><input type="checkbox" data-layer="lines" checked> <span data-i18n="w.lines">Roads, rivers</span></label>
+        <label><input type="checkbox" data-layer="trees" checked> <span data-i18n="w.trees">Trees</span></label>
+        <label><input type="checkbox" id="labelsToggle" checked> <span data-i18n="w.labels">Names</span></label>
+        <label><input type="checkbox" id="weatherSky" checked> <span data-i18n="w.weatherSky">Forecast sky</span></label>
+      </div>
+      <div id="localWrap" hidden>
+        <h3 data-i18n="lc.title">Local conditions</h3>
+        <p id="localWhere" class="muted small"></p>
+        <div id="forecast" class="forecast"></div>
+        <p id="forecastToday" class="small"></p>
+        <ul id="warnings" class="warnings"></ul>
+        <dl id="localStats" class="stats"></dl>
+        <p class="muted small" data-i18n="lc.source">Weather: MET Malaysia. Household income: DOSM. Both from data.gov.my, refreshed every 30 minutes.</p>
+      </div>
+      <h3 data-i18n="w.photo">Photoreal view</h3>
+      <div class="photo">
+        <input id="photoKey" type="password" data-i18n-ph="w.photoKey" placeholder="Google Maps Platform API key" autocomplete="off" spellcheck="false" aria-label="Google Maps Platform API key">
+        <div class="checks">
+          <label><input type="checkbox" id="photoToggle"> <span data-i18n="w.photoShow">Show Google 3D</span></label>
+          <label><input type="checkbox" id="photoRemember"> <span data-i18n="w.photoRemember">Remember key</span></label>
+        </div>
+        <p class="muted small" data-i18n="w.photoNote">Streams Google Photorealistic 3D Tiles for this area. Needs your own key with the Map Tiles API enabled and billing set up; usage is billed to you. Editing tools pause while it is on.</p>
+      </div>
+      <h3 data-i18n="w.stats">Area stats</h3>
+      <dl id="stats" class="stats"></dl>
+      <p class="muted small" data-i18n="w.floodNote">Flooding uses a simple bathtub model: everything below the water level is wet.</p>
+      </div>
+
+      <div id="tabPlan" hidden>
+        <p class="dream-note small" data-i18n="round.dreamHidden">Dream round: scores are hidden. Build what you wish for.</p>
+        <h3 data-i18n="d.overlay">Projection overlay</h3>
+        <div id="overlaySeg" class="chips">
+          <button data-overlay="off" data-i18n="ov.off">Off</button>
+          <button data-overlay="landuse" data-i18n="ov.landuse">Land use</button>
+          <button data-overlay="canopy" class="scored" data-i18n="ov.canopy">Shade</button>
+          <button data-overlay="heat" class="scored" data-i18n="ov.heat">Heat</button>
+          <button data-overlay="density" class="scored" data-i18n="ov.density">Density</button>
+          <button data-overlay="access" class="scored" data-i18n="ov.access">Access</button>
+          <button data-overlay="diversity" class="scored" data-i18n="ov.diversity">Diversity</button>
+          <button data-overlay="traffic" class="scored" data-i18n="ov.traffic">Traffic</button>
+          <button data-overlay="transit" class="scored" data-i18n="ov.transit">Transit</button>
+        </div>
+        <p id="legend" class="muted small"></p>
+        <div class="scored">
+          <h3 data-i18n="d.greening">Greening</h3>
+          <div class="canopy-meter" aria-hidden="true"><i id="canopyBar"></i><span class="target"></span></div>
+          <p id="canopyTarget" class="muted small"></p>
+          <dl id="greenStats" class="stats"></dl>
+          <p id="greenMix" class="muted"></p>
+          <p class="muted small" data-i18n="d.greenNote">Rough planning estimates: canopy from crown sizes, heat from canopy and paving, runoff for a 50 mm storm, water and cost for new planting.</p>
+          <h3 data-i18n="d.equity">Who is left out</h3>
+          <dl id="equityStats" class="stats"></dl>
+          <h3 data-i18n="tr.title">Public transport</h3>
+          <p id="transitSource" class="muted small"></p>
+          <dl id="transitStats" class="stats"></dl>
+          <div id="ridershipWrap" hidden>
+            <div id="ridershipHead" class="label"></div>
+            <ul id="ridership" class="ridership"></ul>
+          </div>
+          <div id="liveRow" class="checks" hidden>
+            <label><input type="checkbox" id="liveToggle" checked> <span data-i18n="tr.liveToggle">Show live buses</span></label>
+          </div>
+          <h3 data-i18n="d.indicators">Indicators</h3>
+          <svg id="radar" viewBox="0 0 300 236" role="img" aria-label="Indicator radar chart"></svg>
+          <div class="radar-key small muted">
+            <span class="key-base"></span><span data-i18n="d.baseline">Baseline</span> <span class="key-cur"></span><span data-i18n="d.current">Current</span>
+            <span id="pinKey" hidden><span class="key-pin"></span><em id="pinLabel"></em></span>
+          </div>
+          <table id="indicators"></table>
+          <h3 data-i18n="d.sens">How sure are these scores?</h3>
+          <button id="sensBtn" type="button" class="wide" data-i18n="sens.btn">Test the guesses (±20%)</button>
+          <dl id="sensStats" class="stats"></dl>
+          <p class="muted small" data-i18n="sens.note">Each guess is made 20% lower and higher and the plan is scored again. A score that moves a lot depends on that guess, so treat it with care.</p>
+        </div>
+        <h3 data-i18n="d.plans">Plans</h3>
+        <form id="planForm" class="plan-form">
+          <input id="planName" type="text" maxlength="40" placeholder="Plan A" autocomplete="off" data-i18n-aria="d.planName" aria-label="Plan name">
+          <button type="submit" data-i18n="d.save">Save</button>
+        </form>
+        <ul id="planList" class="plan-list"></ul>
+        <div class="plan-io">
+          <button id="exportPlans" type="button" data-i18n="d.export">Export plans</button>
+          <button id="importPlans" type="button" data-i18n="d.import">Import plans</button>
+          <input id="importFile" type="file" accept=".json,application/json" hidden>
+        </div>
+        <div class="scored">
+          <div id="compareWrap" class="compare-wrap" hidden>
+            <table id="compare"></table>
+          </div>
+        </div>
+        <p id="planNote" class="muted small"></p>
+        <div class="scored">
+          <h3 data-i18n="d.commutes">Commutes &amp; resources</h3>
+          <dl id="planStats" class="stats"></dl>
+          <div class="checks">
+            <label><input type="checkbox" id="agentsToggle" checked> <span data-i18n="d.commuters">Show commuters</span></label>
+          </div>
+          <button id="baselineBtn" class="wide" data-i18n="d.baselineBtn">Set current plan as baseline</button>
+          <p class="muted small" data-i18n="d.foot">Scores run 0–100. Baseline is the real city as loaded. Modelled after MIT Media Lab's CityScope; numbers are rough estimates.</p>
+        </div>
+      </div>
+
+      <div id="tabMissions" hidden>
+        <h3 data-i18n="gm.title">Neighbourhood game</h3>
+        <div id="gamePanel"></div>
+        <h3 data-i18n="gm.missions">Planning missions</h3>
+        <p id="missionIntro" class="muted small"></p>
+        <ul id="missionList" class="mission-list"></ul>
+        <p class="muted small" data-i18n="ms.foot">Targets come from this place's real scores. Each one has been reached by a simulated plan within the brick budget. Stars: 1 for finishing, 2 for using at most ¾ of the bricks, 3 for at most half. Using a hint caps that run at 2 stars.</p>
+      </div>
+
+      <div id="tabWorkshop" hidden>
+        <h3 data-i18n="ws.rounds">Dream and Reality</h3>
+        <p class="muted small" data-i18n="ws.roundsIntro">Round 1 is a Dream: build what you wish for, with no scores or budget. Round 2 is Reality: the same design must fit a budget and still work for the city. Then compare the two.</p>
+        <div class="row">
+          <span data-i18n="ws.timer">Round timer</span>
+          <select id="roundTimer" class="select">
+            <option value="0" data-i18n="ws.noTimer">None</option>
+            <option value="10">10 min</option>
+            <option value="15">15 min</option>
+            <option value="20">20 min</option>
+            <option value="30">30 min</option>
+            <option value="45">45 min</option>
+          </select>
+        </div>
+        <button id="dreamBtn" class="wide big" type="button"><span aria-hidden="true">✨</span> <span data-i18n="ws.startDream">Start Dream round</span></button>
+        <button id="realityBtn" class="wide big" type="button"><span aria-hidden="true">⚖️</span> <span data-i18n="ws.startReality">Start Reality round</span></button>
+        <button id="roundCompareBtn" class="wide" type="button" data-i18n="ws.compare">Compare Dream and Reality</button>
+
+        <h3 data-i18n="ws.present">Show to the group</h3>
+        <div class="plan-io">
+          <button id="presentBtn" type="button" data-i18n="ws.presentBtn">Present plans</button>
+          <button id="galleryBtn" type="button" data-i18n="ws.gallery">Gallery</button>
+        </div>
+
+        <h3 id="researchHead" data-i18n="ws.research">Research session</h3>
+        <p id="researchStatus" class="muted small"></p>
+        <button id="consentBtn" class="wide" type="button" data-i18n="ws.consent">Start a research session…</button>
+        <div class="plan-io">
+          <button id="surveyBtn" type="button" data-i18n="ws.survey">Finish and survey</button>
+          <button id="exportDataBtn" type="button" data-i18n="ws.exportData">Export data</button>
+        </div>
+        <div class="plan-io">
+          <button id="facilitatorBtn" type="button" data-i18n="ws.facilitator">Facilitator view</button>
+          <button id="withdrawBtn" type="button" data-i18n="ws.withdraw">Delete my data</button>
+        </div>
+
+        <h3 data-i18n="ws.paper">Paper board</h3>
+        <p class="muted small" data-i18n="ws.paperIntro">For sessions without devices: the map with its grid, cut-out bricks and plants, and a worksheet. Use the print dialog's “Save as PDF” to keep a file.</p>
+        <button id="printBtn" class="wide" type="button" data-i18n="ws.print">Print paper board</button>
+      </div>
+    </aside>
+
+    <section id="missionHud" class="panel" hidden aria-live="polite">
+      <div class="mhud-head">
+        <div>
+          <div id="mhudKicker" class="label">Mission</div>
+          <strong id="mhudTitle"></strong>
+        </div>
+        <div class="mhud-actions">
+          <button id="mhudHint" data-i18n-title="ms.hintTip" title="Outline 3 more cells from a plan that wins. Caps this run at 2 stars.">Hint</button>
+          <button id="mhudSave" data-i18n="ms.save" hidden>Save as plan</button>
+          <button id="mhudClose">Abandon</button>
+        </div>
+      </div>
+      <ul id="mhudGoals" class="mhud-goals"></ul>
+      <p id="mhudHintText" class="mhud-hint small" hidden></p>
+    </section>
+
+    <section id="roundHud" class="panel" hidden aria-live="polite">
+      <div class="mhud-head">
+        <div>
+          <div id="rhudKicker" class="label"></div>
+          <strong id="rhudTitle"></strong>
+        </div>
+        <div class="mhud-actions">
+          <button id="rhudFinish" class="primary-btn"></button>
+          <button id="rhudClose"></button>
+        </div>
+      </div>
+      <p id="rhudText" class="small muted"></p>
+      <ul id="rhudChecks" class="mhud-goals"></ul>
+    </section>
+
+    <section id="presentBar" class="panel" hidden>
+      <button id="presPrev" type="button" data-i18n-title="pres.prev" aria-label="Previous plan">◀</button>
+      <div class="pres-info">
+        <div id="presKicker" class="label"></div>
+        <strong id="presTitle"></strong>
+        <div id="presWhy" class="pres-why"></div>
+        <div id="presStats" class="pres-stats small"></div>
+      </div>
+      <button id="presNext" type="button" data-i18n-title="pres.next" aria-label="Next plan">▶</button>
+      <div class="pres-actions">
+        <button id="presGallery" type="button" data-i18n="ws.gallery">Gallery</button>
+        <button id="presExit" type="button" data-i18n="pres.exit">Exit</button>
+      </div>
+    </section>
+
+    <div id="fps" class="small" data-i18n-title="ui.fps" title="Frames per second and current quality level"></div>
+    <footer id="attrib" class="small">
+      Terrain: Mapzen Terrain Tiles (AWS Open Data) · Map data © OpenStreetMap contributors · Imagery © Esri, Maxar, Earthstar Geographics
+    </footer>
+  </section>
+
+  <div id="modal" hidden></div>
+  <div id="tutorial" hidden></div>
+  <div id="toast" hidden></div>
+  <div id="printBoard" hidden></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

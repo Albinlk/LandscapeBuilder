@@ -1,0 +1,11 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/terrain/TerrainModifier.gd" id="1"]
+
+[node name="Terrain" type="Node3D"]
+
+[node name="Terrain3D" type="Terrain3D" parent="."]
+
+[node name="TerrainModifier" type="Node" parent="." node_paths=PackedStringArray("terrain")]
+script = ExtResource("1")
+terrain = NodePath("../Terrain3D")

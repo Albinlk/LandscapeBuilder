@@ -1,0 +1,35 @@
+# Local editor and Claude Code settings
+.claude/settings.local.json
+.vscode/
+.idea/
+
+# Secrets and local configuration (never commit API keys)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Dependencies and build outputs
+node_modules/
+dist/
+build/
+vendor/
+*.log
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Godot exports (the project's own cache is ignored in godot/.gitignore)
+*.pck
+export_presets.cfg
+
+# OS clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+ehthumbs.db
+*~

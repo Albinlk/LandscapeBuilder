@@ -1,0 +1,4 @@
+# Godot's import cache and editor state
+.godot/
+# Terrain3D's compiled libraries (~50 MB): fetch with `py tools/fetch_terrain3d.py`
+addons/terrain_3d/

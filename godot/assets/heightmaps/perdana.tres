@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="MapConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/core/MapConfig.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+dem_path = "res://assets/heightmaps/perdana.png"
+vector_path = "res://assets/heightmaps/perdana.geojson"
+center_lat = 3.1435
+center_lon = 101.685
+min_elevation = 8.0
+max_elevation = 122.0
+pixel_spacing = 1.0
