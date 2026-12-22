@@ -1,4 +1,4 @@
-FROM nginx:1.27-alpine
+FROM nginx:1.31-alpine
 
 # three.js is served from the image instead of jsDelivr (nginx.conf rewrites the import map), so
 # the 3D engine loads from the local server. Same pinned release as index.html.
